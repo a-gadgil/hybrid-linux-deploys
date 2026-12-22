@@ -1,0 +1,28 @@
+# Secrets & local runtime state (NEVER commit to public repos)
+.env
+*.env
+!*.env.example
+*.pem
+*.key
+*.crt
+*.json
+!package.json
+!tsconfig.json
+*.tfstate
+*.tfstate.*
+
+# Pulumi & Ansible local state
+infra/.pulumi/
+infra/Pulumi.*.yaml.bak
+*.retry
+
+# DB / runtime data
+db/*
+!db/.gitkeep
+!db/*.sql
+!db/*.conf
+
+# Editor / OS junk
+.DS_Store
+*.swp
+*~
