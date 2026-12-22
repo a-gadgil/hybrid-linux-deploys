@@ -1,0 +1,28 @@
+[Unit]
+Description=Minimal Object Storage API (Go, Rootless Podman)
+After=network-online.target
+
+[Container]
+Image=localhost/objstore:dev
+ContainerName=objstore
+
+PublishPort=127.0.0.1:8081:8080
+Volume=objstore-blobs.volume:/var/lib/objstore/blobs:Z
+Volume=/run/postgresql:/run/postgresql:ro
+
+Environment=LISTEN_ADDR=0.0.0.0:8080
+Environment=BLOB_DIR=/var/lib/objstore/blobs
+Environment=DATABASE_URL=postgres://aditya@/objstore?host=/run/postgresql&sslmode=disable
+
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+PidsLimit=64
+PodmanArgs=--memory=256m --memory-reservation=128m
+
+[Service]
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=default.target
