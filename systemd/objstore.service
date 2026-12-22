@@ -1,0 +1,37 @@
+[Unit]
+Description=Object storage service
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=objstore
+Group=objstore
+ExecStart=/usr/local/bin/objstore
+EnvironmentFile=/etc/objstore/objstore.env
+StateDirectory=objstore
+StateDirectoryMode=0750
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+# Resource Limits
+MemoryMax=400M
+MemoryHigh=320M
+CPUQuota=50%
+TasksMax=100
+
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target
