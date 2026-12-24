@@ -1,0 +1,10 @@
+---
+- name: Configure GCP Spot VM for hybrid-linux dual-track object store
+  hosts: objstore
+  become: true
+  roles:
+    - common
+    - postgres
+    - objstore_native
+    - objstore_quadlet
+    - nginx_mtls

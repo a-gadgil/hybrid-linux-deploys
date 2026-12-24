@@ -1,0 +1,9 @@
+---
+app_user: objstore
+native_port: 8080
+quadlet_port: 8081
+pg_db: objstore
+pg_user: objstore
+# Path on your Latitude 7480 where the v1.0-lab-complete binary lives
+local_binary_path: "{{ lookup('env', 'HOME') }}/hybrid-linux-builds/dist/objstore"
+remote_binary_path: /usr/local/bin/objstore

@@ -26,3 +26,4 @@ db/*
 .DS_Store
 *.swp
 *~
+infra/hybrid-linux-infra
