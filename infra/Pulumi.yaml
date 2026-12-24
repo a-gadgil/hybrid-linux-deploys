@@ -1,0 +1,10 @@
+name: hybrid-linux-infra
+description: A minimal Google Cloud Go Pulumi program
+runtime:
+  name: go
+  options:
+    binary: ./hybrid-linux-infra
+config:
+  pulumi:tags:
+    value:
+      pulumi:template: gcp-go

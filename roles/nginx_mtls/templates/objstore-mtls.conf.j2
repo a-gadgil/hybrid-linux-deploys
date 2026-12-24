@@ -1,0 +1,20 @@
+upstream objstore_backend {
+    server 127.0.0.1:{{ native_port }};
+    server 127.0.0.1:{{ quadlet_port }} backup;
+}
+
+server {
+    listen 443 ssl;
+    server_name _;
+
+    ssl_certificate     /etc/nginx/ssl/server.crt;
+    ssl_certificate_key /etc/nginx/ssl/server.key;
+    ssl_client_certificate /etc/nginx/ssl/ca.crt;
+    ssl_verify_client   on;
+
+    location / {
+        proxy_pass http://objstore_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}

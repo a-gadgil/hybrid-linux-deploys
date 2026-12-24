@@ -1,0 +1,3 @@
+config:
+  gcp:project: host-native-deploy
+  gcp:zone: asia-south1-a

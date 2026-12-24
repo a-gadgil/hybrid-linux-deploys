@@ -1,0 +1,16 @@
+[Unit]
+Description=Hybrid Linux Object Store (Quadlet Track)
+After=network-online.target
+
+[Container]
+Image=localhost/objstore:latest
+PublishPort=127.0.0.1:{{ quadlet_port }}:8081
+Environment=PORT=8081
+Environment=DATABASE_URL=postgres://{{ pg_user }}@host.containers.internal:5432/{{ pg_db }}?sslmode=disable
+
+[Service]
+Restart=on-failure
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

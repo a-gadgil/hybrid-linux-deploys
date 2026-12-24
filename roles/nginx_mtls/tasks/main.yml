@@ -1,0 +1,29 @@
+---
+- name: Ensure Nginx SSL directory exists
+  ansible.builtin.file:
+    path: /etc/nginx/ssl
+    state: directory
+    mode: "0700"
+
+- name: Deploy Nginx mTLS site config
+  ansible.builtin.template:
+    src: objstore-mtls.conf.j2
+    dest: /etc/nginx/sites-available/objstore-mtls.conf
+    mode: "0644"
+
+- name: Enable objstore-mtls site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/objstore-mtls.conf
+    dest: /etc/nginx/sites-enabled/objstore-mtls.conf
+    state: link
+
+- name: Disable default Nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+
+- name: Reload Nginx (if certs are already in place)
+  ansible.builtin.systemd:
+    name: nginx
+    state: reloaded
+  ignore_errors: true
