@@ -1,0 +1,17 @@
+[Unit]
+Description=Hybrid Linux Object Store (Native Track)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User={{ app_user }}
+Group={{ app_user }}
+ExecStart={{ remote_binary_path }}
+Environment=PORT={{ native_port }}
+Environment=DATABASE_URL=postgres://{{ pg_user }}@127.0.0.1:5432/{{ pg_db }}?sslmode=disable
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

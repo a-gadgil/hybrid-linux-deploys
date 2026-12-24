@@ -1,0 +1,24 @@
+---
+- name: Deploy Podman Quadlet unit file
+  ansible.builtin.template:
+    src: objstore.container.j2
+    dest: "/home/{{ app_user }}/.config/containers/systemd/objstore.container"
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: "0644"
+
+- name: Reload user systemd daemon to generate Quadlet unit
+  become_user: "{{ app_user }}"
+  ansible.builtin.command: "systemctl --user daemon-reload"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][app_user][1] | default('1001') }}"
+
+- name: Start objstore Quadlet service
+  become_user: "{{ app_user }}"
+  ansible.builtin.systemd:
+    name: objstore
+    scope: user
+    state: started
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][app_user][1] | default('1001') }}"
+  ignore_errors: true

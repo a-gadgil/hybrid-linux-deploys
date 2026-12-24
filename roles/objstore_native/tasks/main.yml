@@ -1,0 +1,21 @@
+---
+- name: Copy compiled Go binary to VM
+  ansible.builtin.copy:
+    src: "{{ local_binary_path }}"
+    dest: "{{ remote_binary_path }}"
+    mode: "0755"
+    owner: root
+    group: root
+
+- name: Deploy native systemd unit
+  ansible.builtin.template:
+    src: objstore-native.service.j2
+    dest: /etc/systemd/system/objstore-native.service
+    mode: "0644"
+
+- name: Enable and start objstore-native
+  ansible.builtin.systemd:
+    name: objstore-native
+    daemon_reload: true
+    state: started
+    enabled: true
