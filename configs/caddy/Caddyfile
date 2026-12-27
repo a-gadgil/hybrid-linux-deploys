@@ -1,0 +1,15 @@
+{
+	# Keep admin API bound to loopback only
+	admin 127.0.0.1:2019
+}
+
+https://localhost:8443 {
+	tls /etc/caddy/certs/server.crt /etc/caddy/certs/server.key {
+		client_auth {
+			mode require_and_verify
+			trusted_ca_cert_file /etc/caddy/certs/ca.crt
+		}
+	}
+
+	reverse_proxy 127.0.0.1:8080
+}

@@ -1,0 +1,22 @@
+services:
+  job-api:
+    image: localhost/job-api:latest
+    container_name: job-api-podman
+    env_file:
+      - ../configs/env/podman.env.example
+    ports:
+      - "127.0.0.1:8081:8080"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    restart: unless-stopped
+
+  job-worker:
+    image: localhost/job-worker:latest
+    container_name: job-worker-podman
+    env_file:
+      - ../configs/env/podman.env.example
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    volumes:
+      - /var/lib/jobs/blobs:/var/lib/jobs/blobs:Z
+    restart: unless-stopped
