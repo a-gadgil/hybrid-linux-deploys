@@ -1,0 +1,26 @@
+[Unit]
+Description=Hybrid Linux Async Job Worker (C++ - Native Track)
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+Requires=postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=jobs
+Group=jobs
+EnvironmentFile=/etc/hybrid-jobs/native.env
+ExecStart=/usr/local/bin/job-worker
+Restart=on-failure
+RestartSec=3
+# Give the worker enough time to finish an in-flight job on SIGTERM
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+# Basic hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/jobs
+
+[Install]
+WantedBy=multi-user.target
