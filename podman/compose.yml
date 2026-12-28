@@ -11,6 +11,7 @@ services:
     restart: unless-stopped
 
   job-worker:
+    user: "0:0"
     image: localhost/job-worker:latest
     container_name: job-worker-podman
     env_file:
