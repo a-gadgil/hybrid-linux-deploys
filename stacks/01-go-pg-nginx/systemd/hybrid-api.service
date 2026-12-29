@@ -1,0 +1,34 @@
+[Unit]
+Description=Hybrid Linux Deploys - Go API (Stack 01)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/hybrid-api
+Environment=LISTEN_ADDR=127.0.0.1:8080
+
+# Hardening
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+# cgroups v2 Limits
+MemoryMax=128M
+CPUQuota=50%
+TasksMax=64
+
+# Signal / Lifecycle
+KillSignal=SIGTERM
+TimeoutStopSec=15s
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target
