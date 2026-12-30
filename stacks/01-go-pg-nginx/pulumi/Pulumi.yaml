@@ -1,0 +1,6 @@
+name: stack01-go-pg-nginx
+runtime:
+  name: python
+  options:
+    virtualenv: venv
+description: Stack 01 3-node AWS fleet (VPC, SGs, EC2)
