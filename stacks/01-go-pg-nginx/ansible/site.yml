@@ -1,0 +1,157 @@
+---
+- name: Configure Node 3 (PostgreSQL)
+  hosts: db
+  become: true
+  tasks:
+    - name: Install PostgreSQL
+      ansible.builtin.apt:
+        name: postgresql
+        update_cache: true
+        state: present
+
+    - name: Create systemd drop-in dir for PostgreSQL instance
+      ansible.builtin.file:
+        path: /etc/systemd/system/postgresql@16-main.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Set OOMScoreAdjust=-900 for PostgreSQL
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/postgresql@16-main.service.d/oom.conf
+        mode: "0644"
+        content: |
+          [Service]
+          OOMScoreAdjust=-900
+      notify: Reload and restart postgresql
+
+  handlers:
+    - name: Reload and restart postgresql
+      ansible.builtin.systemd:
+        name: postgresql@16-main.service
+        daemon_reload: true
+        state: restarted
+
+- name: Configure Node 2 (Go API)
+  hosts: app
+  become: true
+  tasks:
+    - name: Copy static hybrid-api binary
+      ansible.builtin.copy:
+        src: /usr/local/bin/hybrid-api
+        dest: /usr/local/bin/hybrid-api
+        mode: "0755"
+      notify: Restart hybrid-api
+
+    - name: Install hardened hybrid-api.service
+      ansible.builtin.copy:
+        src: ../systemd/hybrid-api.service
+        dest: /etc/systemd/system/hybrid-api.service
+        mode: "0644"
+      notify: Restart hybrid-api
+
+    - name: Bind hybrid-api to private interface
+      ansible.builtin.lineinfile:
+        path: /etc/systemd/system/hybrid-api.service
+        regexp: '^Environment=LISTEN_ADDR='
+        line: 'Environment=LISTEN_ADDR=0.0.0.0:8080'
+      notify: Restart hybrid-api
+
+    - name: Enable and start hybrid-api
+      ansible.builtin.systemd:
+        name: hybrid-api
+        daemon_reload: true
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Restart hybrid-api
+      ansible.builtin.systemd:
+        name: hybrid-api
+        daemon_reload: true
+        state: restarted
+
+- name: Configure Node 1 (Nginx mTLS Edge)
+  hosts: edge
+  become: true
+  tasks:
+    - name: Install Nginx
+      ansible.builtin.apt:
+        name: nginx
+        update_cache: true
+        state: present
+
+    - name: Ensure /etc/nginx/certs exists
+      ansible.builtin.file:
+        path: /etc/nginx/certs
+        state: directory
+        mode: "0755"
+
+    - name: Copy mTLS certificates
+      ansible.builtin.copy:
+        src: "../certs/{{ item.name }}"
+        dest: "/etc/nginx/certs/{{ item.name }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - { name: "ca.crt", mode: "0644" }
+        - { name: "server.crt", mode: "0644" }
+        - { name: "server.key", mode: "0600" }
+      notify: Reload nginx
+
+    - name: Install Nginx systemd drop-in (LimitNOFILE=65536)
+      ansible.builtin.file:
+        path: /etc/systemd/system/nginx.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Write LimitNOFILE drop-in
+      ansible.builtin.copy:
+        src: ../systemd/nginx-override.conf
+        dest: /etc/systemd/system/nginx.service.d/override.conf
+        mode: "0644"
+      notify: Restart nginx
+
+    - name: Configure Nginx mTLS proxy pointing to node-2 private IP
+      ansible.builtin.copy:
+        dest: /etc/nginx/sites-available/hybrid-mtls.conf
+        mode: "0644"
+        content: |
+          upstream hybrid_api {
+              server {{ hostvars[groups['app'][0]]['private_ip'] }}:8080 max_fails=3 fail_timeout=5s;
+              keepalive 16;
+          }
+          server {
+              listen 0.0.0.0:8443 ssl;
+              server_name _;
+              ssl_certificate        /etc/nginx/certs/server.crt;
+              ssl_certificate_key    /etc/nginx/certs/server.key;
+              ssl_client_certificate /etc/nginx/certs/ca.crt;
+              ssl_verify_client      on;
+              location / {
+                  proxy_pass http://hybrid_api;
+                  proxy_http_version 1.1;
+                  proxy_set_header Connection "";
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Client-DN $ssl_client_s_dn;
+              }
+          }
+      notify: Reload nginx
+
+    - name: Enable mTLS site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/hybrid-mtls.conf
+        dest: /etc/nginx/sites-enabled/hybrid-mtls.conf
+        state: link
+      notify: Reload nginx
+
+  handlers:
+    - name: Reload nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded
+    - name: Restart nginx
+      ansible.builtin.systemd:
+        name: nginx
+        daemon_reload: true
+        state: restarted
