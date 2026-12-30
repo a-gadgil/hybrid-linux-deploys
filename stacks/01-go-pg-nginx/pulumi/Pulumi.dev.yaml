@@ -1,0 +1,5 @@
+config:
+  gcp:project: host-native-deploy
+  stack01-go-pg-nginx:region: asia-south1
+  stack01-go-pg-nginx:zone: asia-south1-a
+  stack01-go-pg-nginx:my_ip_cidr: 27.58.221.161/32

@@ -27,3 +27,11 @@ db/*
 *.swp
 *~
 infra/hybrid-linux-infra
+# Python virtualenvs & bytecode
+**/venv/
+**/__pycache__/
+*.pyc
+
+# Sensitive keys / certs / local inventory
+**/*.key
+**/*.pem
