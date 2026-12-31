@@ -1,0 +1,27 @@
+{
+    admin off
+    auto_https off
+}
+
+localhost:6001 {
+    tls /etc/hybrid-s02/certs/server.crt /etc/hybrid-s02/certs/server.key {
+        client_auth {
+            mode require_and_verify
+            trusted_ca_cert_file /etc/hybrid-s02/certs/ca.crt
+        }
+    }
+
+    request_body {
+        max_size 1MB
+    }
+
+    handle /ingest/* {
+        reverse_proxy 127.0.0.1:6002
+    }
+
+    handle /score/* {
+        reverse_proxy 127.0.0.1:6003
+    }
+
+    respond 404
+}
