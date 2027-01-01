@@ -1,0 +1,218 @@
+---
+- name: Configure PostgreSQL DB Node
+  hosts: db
+  become: true
+  tasks:
+    - name: Install PostgreSQL
+      apt:
+        name: [postgresql, postgresql-contrib]
+        state: present
+        update_cache: true
+
+    - name: Allow PostgreSQL to listen on all interfaces (VPC firewalled)
+      lineinfile:
+        path: /etc/postgresql/16/main/postgresql.conf
+        regexp: "^#?listen_addresses"
+        line: "listen_addresses = '*'"
+
+    - name: Allow app node VPC subnet in pg_hba.conf
+      lineinfile:
+        path: /etc/postgresql/16/main/pg_hba.conf
+        line: "host telemetry all 10.160.0.0/20 md5"
+        insertafter: EOF
+
+    - name: Create systemd drop-in directory for PostgreSQL
+      file:
+        path: /etc/systemd/system/postgresql@16-main.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Protect PostgreSQL from OOM killer
+      copy:
+        dest: /etc/systemd/system/postgresql@16-main.service.d/oom.conf
+        content: |
+          [Service]
+          OOMScoreAdjust=-900
+        mode: "0644"
+
+    - name: Reload systemd and restart PostgreSQL
+      systemd:
+        name: postgresql
+        state: restarted
+        enabled: true
+        daemon_reload: true
+
+    - name: Copy schema.sql
+      copy:
+        src: "{{ playbook_dir }}/../db/schema.sql"
+        dest: /tmp/schema.sql
+        mode: "0644"
+
+    - name: Create telemetry DB if missing
+      shell: sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='telemetry'" | grep -q 1 || sudo -u postgres createdb telemetry
+
+    - name: Apply schema.sql
+      shell: sudo -u postgres psql -d telemetry < /tmp/schema.sql
+
+- name: Configure App Node (Rust + C++)
+  hosts: app
+  become: true
+  vars:
+    builds_dir: "{{ lookup('env', 'HOME') }}/hybrid-linux-builds/02-caddy-rust-cpp-pg"
+  tasks:
+    - name: Install runtime shared libraries
+      apt:
+        name: [libpq5, libcpp-httplib0.14]
+        state: present
+        update_cache: true
+      ignore_errors: true
+
+    - name: Ensure /opt/hybrid-s02 exists
+      file:
+        path: /opt/hybrid-s02
+        state: directory
+        mode: "0755"
+
+    - name: Copy Rust and C++ binaries
+      copy:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        mode: "0755"
+      loop:
+        - { src: "{{ builds_dir }}/rust-ingest/target/release/ingest-api", dest: /opt/hybrid-s02/ingest-api }
+        - { src: "{{ builds_dir }}/cpp-scoring/scoring-api", dest: /opt/hybrid-s02/scoring-api }
+
+    - name: Install ingest-api.service
+      copy:
+        dest: /etc/systemd/system/ingest-api.service
+        content: |
+          [Unit]
+          Description=Stack 02 Rust Ingest API
+          After=network-online.target
+
+          [Service]
+          Type=simple
+          ExecStart=/opt/hybrid-s02/ingest-api
+          Environment="BIND_ADDR=0.0.0.0:6002"
+          Environment="DATABASE_URL=postgres://ingest_rw:ingest_local_pass@10.160.0.12:5432/telemetry"
+          Restart=on-failure
+          RestartSec=3
+          OOMScoreAdjust=0
+          MemoryHigh=128M
+          MemoryMax=256M
+          CPUWeight=100
+          TasksMax=64
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectSystem=strict
+          ProtectHome=true
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Install scoring-api.service
+      copy:
+        dest: /etc/systemd/system/scoring-api.service
+        content: |
+          [Unit]
+          Description=Stack 02 C++ Anomaly Scoring API
+          After=network-online.target
+
+          [Service]
+          Type=simple
+          ExecStart=/opt/hybrid-s02/scoring-api
+          Environment="PORT=6003"
+          Environment="DATABASE_URL=host=10.160.0.12 port=5432 dbname=telemetry user=scoring_rw password=scoring_local_pass"
+          Restart=on-failure
+          RestartSec=3
+          OOMScoreAdjust=200
+          MemoryHigh=192M
+          MemoryMax=384M
+          CPUWeight=150
+          TasksMax=64
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectSystem=strict
+          ProtectHome=true
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Start and enable app services
+      systemd:
+        name: "{{ item }}"
+        state: restarted
+        enabled: true
+        daemon_reload: true
+      loop: [ingest-api, scoring-api]
+
+- name: Configure Edge Node (Caddy mTLS)
+  hosts: edge
+  become: true
+  tasks:
+    - name: Install Caddy
+      apt:
+        name: caddy
+        state: present
+        update_cache: true
+
+    - name: Create Caddy config and cert dirs
+      file:
+        path: /etc/hybrid-s02/certs
+        state: directory
+        mode: "0755"
+
+    - name: Copy mTLS certs
+      copy:
+        src: "{{ playbook_dir }}/../certs/{{ item.name }}"
+        dest: "/etc/hybrid-s02/certs/{{ item.name }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { name: ca.crt, mode: "0644" }
+        - { name: server.crt, mode: "0644" }
+        - { name: server.key, mode: "0600" }
+
+    - name: Render Caddyfile
+      template:
+        src: "{{ playbook_dir }}/templates/Caddyfile.j2"
+        dest: /etc/hybrid-s02/Caddyfile
+        mode: "0644"
+
+    - name: Install caddy-edge.service
+      copy:
+        dest: /etc/systemd/system/caddy-edge.service
+        content: |
+          [Unit]
+          Description=Stack 02 Caddy mTLS Edge Proxy
+          After=network-online.target
+
+          [Service]
+          Type=simple
+          ExecStart=/usr/bin/caddy run --environ --config /etc/hybrid-s02/Caddyfile
+          ExecReload=/usr/bin/caddy reload --config /etc/hybrid-s02/Caddyfile
+          Restart=on-failure
+          RestartSec=3
+          OOMScoreAdjust=-100
+          MemoryHigh=128M
+          MemoryMax=256M
+          LimitNOFILE=65536
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectSystem=strict
+          ProtectHome=true
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Disable default caddy.service and start caddy-edge
+      systemd:
+        name: caddy
+        state: stopped
+        enabled: false
+
+    - name: Start and enable caddy-edge.service
+      systemd:
+        name: caddy-edge
+        state: restarted
+        enabled: true
+        daemon_reload: true

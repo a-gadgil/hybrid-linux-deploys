@@ -1,0 +1,6 @@
+name: stack-02-caddy-rust-cpp-pg
+runtime:
+  name: python
+  options:
+    virtualenv: venv
+description: 3-node GCP fleet for Stack 02 (Caddy, Rust, C++, PostgreSQL)
