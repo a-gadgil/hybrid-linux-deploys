@@ -41,3 +41,32 @@
 - **Configuration:** Ansible `site.yml` ran cleanly across `node1-edge` (`ok=10`), `node2-app` (`ok=6`), and `node3-db` (`ok=4`, idempotent).
 - **Verified:** End-to-end mTLS via `curl --resolve localhost:8443:${EDGE_PUB}` returned `hybrid-api host-native response` from `node2-app` through `node1-edge`.
 - **Teardown:** Ran `pulumi destroy --yes`.
+
+
+
+
+
+## Stack 02: `02-caddy-rust-cpp-pg` (Distributed Telemetry & Anomaly Scoring Engine)
+
+### Day 1 — Local Host-Native Build & Verify (2026-12-31)
+- **Host:** Linux Mint (local)
+- **Repos:**
+  - `hybrid-linux-builds`: `02-caddy-rust-cpp-pg/{rust-ingest,cpp-scoring}`
+  - `hybrid-linux-deploys`: `stacks/02-caddy-rust-cpp-pg/{caddy,db,systemd,certs}`
+- **Components & Ports:**
+  - **Caddy Edge (`caddy-edge.service`):** `:6001` (mTLS, `require_and_verify`, `1MB` body limit, `OOMScoreAdjust=-100`, `MemoryMax=256M`, `LimitNOFILE=65536`)
+  - **Rust `ingest-api` (`ingest-api.service`):** `:6002` (Axum + Tokio + SQLx, `OOMScoreAdjust=0`, `MemoryMax=256M`, `CPUWeight=100`)
+  - **C++ `scoring-api` (`scoring-api.service`):** `:6003` (`cpp-httplib` + `libpq` + `nlohmann/json`, `OOMScoreAdjust=200`, `MemoryMax=384M`, `CPUWeight=150`)
+  - **PostgreSQL:** `:5432`, DB `telemetry`, tables `hosts`, `metric_samples`, `anomaly_events`
+- **Least-Privilege DB Roles:**
+  - `ingest_rw` (Rust): `SELECT, INSERT` on `hosts`, `INSERT` on `metric_samples`
+  - `scoring_rw` (C++): `SELECT` on `hosts, metric_samples`, `SELECT, INSERT` on `anomaly_events`
+- **Build / Setup Notes & Gotchas:**
+  - `sudo -u postgres psql -f` hit `Permission denied` under `/home/aditya` → used stdin redirection (`< schema.sql`).
+  - C++ build required `-I/usr/include/postgresql` for `libpq-fe.h` and `-lcpp-httplib` (hyphenated `.so` from `libcpp-httplib-dev`).
+  - Added `**/target/` and `scoring-api` to `hybrid-linux-builds/.gitignore` and unstaged artifacts via `git rm -r --cached`.
+- **Verification:**
+  - 5 CPU samples (`22.5, 24.0, 23.1, 25.4, 88.9`) ingested via `curl --resolve localhost:6001:127.0.0.1` with client cert mTLS.
+  - `POST /score/host/mint-local` returned `latest_cpu_pct: 88.9`, `ewma: 43.27`, `z_score: 1.9986` (`2.00` rounded, `is_anomaly: false`).
+  - Confirmed row persisted in `anomaly_events`.
+  - Both repos committed, pushed, and merged to `main`.
