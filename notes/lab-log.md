@@ -41,3 +41,26 @@
 - **Configuration:** Ansible `site.yml` ran cleanly across `node1-edge` (`ok=10`), `node2-app` (`ok=6`), and `node3-db` (`ok=4`, idempotent).
 - **Verified:** End-to-end mTLS via `curl --resolve localhost:8443:${EDGE_PUB}` returned `hybrid-api host-native response` from `node2-app` through `node1-edge`.
 - **Teardown:** Ran `pulumi destroy --yes`.
+
+### Day 2 — Multi-Node GCP Deploy & Verify (2027-01-01)
+- **Cloud / Region / Zone:** GCP `host-native-deploy` (`asia-south1` / `asia-south1-a`), Ubuntu 24.04 LTS `e2-micro` nodes
+- **Topology & IPs (Pulumi):**
+  - `s02-node1-edge` (Caddy mTLS `:6001`): `34.47.142.95` (public)
+  - `s02-node2-app` (Rust `:6002` + C++ `:6003`): `8.234.89.223` (public), `10.160.0.10` (private)
+  - `s02-node3-db` (PostgreSQL `:5432`): `34.93.232.58` (public), `10.160.0.12` (private)
+- **Firewall Rules:**
+  - `s02-allow-edge`: TCP `6001` from `0.0.0.0/0` to `s02-edge`
+  - `s02-allow-internal`: TCP `6002, 6003, 5432` internal VPC between `s02-edge`, `s02-app`, `s02-db`
+- **Hardening & Tuning:**
+  - Re-issued mTLS server cert with `SAN=DNS:localhost,IP:127.0.0.1,IP:34.47.142.95`
+  - PostgreSQL drop-in `/etc/systemd/system/postgresql@16-main.service.d/oom.conf` (`OOMScoreAdjust=-900`)
+  - App/Edge `systemd` units deployed with cgroups v2 memory limits and `OOMScoreAdjust` hierarchy (`db -900`, `edge -100`, `ingest 0`, `scoring +200`)
+- **Ansible Gotchas & Fixes:**
+  - Regenerated missing `ca.*`, `server.csr`, and `client.*` certs under `certs/` before signing with edge IP SAN.
+  - Added explicit `file` task (`state: directory`) for `/etc/systemd/system/postgresql@16-main.service.d` before `copy` drop-in.
+  - Recreated missing `stacks/02-caddy-rust-cpp-pg/db/schema.sql` with least-privilege `ingest_rw` / `scoring_rw` roles.
+  - Playbook completed cleanly (`ok=8/7/10`, `failed=0`, `unreachable=0`).
+- **Verification & Cleanup:**
+  - End-to-end mTLS `curl --resolve localhost:6001:34.47.142.95` ingest & anomaly scoring verified against GCP fleet.
+  - Confirmed `anomaly_events` row landed on `s02-node3-db`.
+  - Fleet torn down via `pulumi destroy --yes`.
