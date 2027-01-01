@@ -1,0 +1,28 @@
+[Unit]
+Description=Stack 02 C++ Anomaly Scoring API
+After=network-online.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+ExecStart=/opt/hybrid-s02/scoring-api
+Environment="PORT=6003"
+Environment="DATABASE_URL=host=127.0.0.1 port=5432 dbname=telemetry user=scoring_rw password=scoring_local_pass"
+Restart=on-failure
+RestartSec=3
+
+# cgroups v2 & OOM tuning (stateless compute killed first under pressure)
+OOMScoreAdjust=200
+MemoryHigh=192M
+MemoryMax=384M
+CPUWeight=150
+TasksMax=64
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
