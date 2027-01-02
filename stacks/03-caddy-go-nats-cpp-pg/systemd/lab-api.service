@@ -1,0 +1,26 @@
+[Unit]
+Description=Hybrid Linux Lab - Go API Service
+After=network-online.target postgresql.service nats-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=labapi
+Group=labapi
+EnvironmentFile=/etc/lab/api.env
+ExecStart=/opt/lab/bin/lab-api
+Restart=on-failure
+RestartSec=3s
+
+MemoryMax=128M
+CPUQuota=50%
+OOMScoreAdjust=100
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

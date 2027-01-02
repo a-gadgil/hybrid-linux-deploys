@@ -64,3 +64,11 @@
   - End-to-end mTLS `curl --resolve localhost:6001:34.47.142.95` ingest & anomaly scoring verified against GCP fleet.
   - Confirmed `anomaly_events` row landed on `s02-node3-db`.
   - Fleet torn down via `pulumi destroy --yes`.
+
+## 2027-01-02 — Stack 03 (`03-caddy-go-nats-cpp-pg`) Day 1 (Local — Linux Mint)
+- **Stack:** Caddy (reverse proxy) + Go (`lab-api`, `pgx` + `nats.go`) + NATS JetStream (`nats-server`) + C++20 (`lab-worker`, `nats.c` + `libpqxx`) + PostgreSQL (`labdb`).
+- **Builds (`~/hybrid-linux-builds`):** Compiled `bin/lab-api` (17M) and `bin/lab-worker` (31K, linked against `libpqxx-7.8.so` and `libnats.so.3.7`).
+- **Hardening & cgroups v2:** Dedicated nologin users (`nats`, `labapi`, `labworker`), `ProtectSystem=strict`, `NoNewPrivileges=yes`, `PrivateTmp=yes`, `MemoryMax=128M`, `CPUQuota=50%`, `OOMScoreAdjust` (`nats`=-200, `lab-api`=100, `lab-worker`=500).
+- **DB:** Least-privilege roles (`lab_migrator`, `lab_api` SELECT/INSERT, `lab_worker` SELECT/UPDATE on status, result, processed_at).
+- **Fix:** Updated `nats-server.service` `ExecStart` to `/usr/sbin/nats-server` (distro package path).
+- **Verification:** `GET /healthz` → `200 OK` (via Caddy). `POST /events` → `GET /events/4f7651ac-70f7-4acb-9328-d4e804a67806` returned `status: processed`, `result: {"worker":"cpp20","byte_len":25}` in ~87 ms.

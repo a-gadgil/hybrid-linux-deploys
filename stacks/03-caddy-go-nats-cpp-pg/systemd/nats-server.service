@@ -1,0 +1,25 @@
+[Unit]
+Description=NATS Server (JetStream)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nats
+Group=nats
+ExecStart=/usr/sbin/nats-server -c /etc/nats/nats-server.conf
+Restart=on-failure
+RestartSec=3s
+
+MemoryMax=128M
+CPUQuota=50%
+OOMScoreAdjust=-200
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/nats
+
+[Install]
+WantedBy=multi-user.target
